@@ -1,0 +1,87 @@
+#!/bin/sh
+# KStars extension launcher for PEC-a-Boo.
+#
+# Ekos runs this with the KStars version as its first argument. It checks
+# this extension's configuration file, finds PEC-a-Boo and replaces itself
+# with it (exec), so Ekos's Stop button and the Ekos log reach PEC-a-Boo
+# directly. Everything else - reading Ekos over DBus, connecting to the
+# mount and the guider, and running LEARN - is done by PEC-a-Boo's Ekos
+# mode (--ekos).
+
+# The configuration file's minimum_kstars_version must not be lower than
+# this, the lowest KStars version this launcher was written for.
+LAUNCHER_MIN_KSTARS_VERSION=3.7.3
+
+say() {
+    echo "PEC-a-Boo: $*"
+}
+
+# Is version $1 at least version $2? (dotted numbers)
+version_at_least() {
+    [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$2" ]
+}
+
+# The value of key $1 in the configuration file, without quotes or spaces.
+conf_value() {
+    sed -n "s/^$1=//p" "$CONF" | head -n 1 | tr -d '\r"' | sed 's/^ *//; s/ *$//'
+}
+
+KSTARS_VERSION=${1:-}
+SELF=$(readlink -f "$0")
+CONF="$SELF.conf"
+
+if [ ! -e "$CONF" ]; then
+    say "$CONF does not exist"
+    exit 1
+fi
+if [ ! -r "$CONF" ]; then
+    say "Can't read $CONF"
+    exit 1
+fi
+
+MIN_VERSION=$(conf_value minimum_kstars_version)
+case "$MIN_VERSION" in
+    [0-9]*.[0-9]*.[0-9]*) ;;
+    "") say "No minimum_kstars_version in $CONF"; exit 1 ;;
+    *) say "Malformed minimum_kstars_version in $CONF"; exit 1 ;;
+esac
+if ! version_at_least "$MIN_VERSION" "$LAUNCHER_MIN_KSTARS_VERSION"; then
+    say "Incorrect minimum_kstars_version in $CONF"
+    exit 1
+fi
+
+if [ -z "$KSTARS_VERSION" ]; then
+    say "Start this extension from the Ekos extension button"
+    exit 1
+fi
+if ! version_at_least "$KSTARS_VERSION" "$MIN_VERSION"; then
+    say "KStars $KSTARS_VERSION is older than the $MIN_VERSION this extension needs"
+    exit 1
+fi
+
+# Find PEC-a-Boo: the configured path, else the usual install locations.
+PROGRAM=$(conf_value pec_a_boo_path)
+if [ -z "$PROGRAM" ]; then
+    for candidate in /usr/bin/pec-a-boo /usr/lib/pec-a-boo/pec_a_boo \
+                     /snap/bin/pec-a-boo "$(command -v pec-a-boo 2>/dev/null)"; do
+        if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+            PROGRAM=$candidate
+            break
+        fi
+    done
+fi
+if [ -z "$PROGRAM" ]; then
+    say "Can't find PEC-a-Boo; is it installed? Set pec_a_boo_path in $CONF"
+    exit 1
+fi
+if [ ! -x "$PROGRAM" ]; then
+    say "$PROGRAM is not an executable program; check pec_a_boo_path in $CONF"
+    exit 1
+fi
+
+# Optional extra arguments for PEC-a-Boo (split on spaces).
+EXTRA_ARGS=$(conf_value pec_a_boo_args)
+
+say "Starting $PROGRAM"
+# shellcheck disable=SC2086 # EXTRA_ARGS is split on purpose
+exec "$PROGRAM" --ekos --kstars-version "$KSTARS_VERSION" $EXTRA_ARGS
