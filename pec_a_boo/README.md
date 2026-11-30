@@ -63,7 +63,12 @@ Configuration
   `--control` can't be used with `--ekos`.
 
 Don't add `runDetached=true` to the `.conf`: it would cut PEC-a-Boo off from
-the Stop button and the Ekos log, and the script refuses to run with it.
+the Stop button and the Ekos log. Ekos matches that text anywhere in a line
+of the `.conf`, and then starts the extension detached, so the script's
+refusal goes to KStars's own output instead of the Ekos log. What you see
+is only "Extension 'PEC-a-Boo' failed to start, aborting" in the Ekos log,
+and the extension list stays greyed out until Ekos is restarted. If you
+see that, check the `.conf` for that text, remove it and restart Ekos.
 
 Extension actions
 -----------------
@@ -83,8 +88,9 @@ stderr, appears in the Ekos log. From there PEC-a-Boo:
 4. Connects to the mount on a command channel the INDI driver isn't using.
 5. Waits for steady guiding, then learns the periodic error over the worm
    turns that follow, leaving out dithers and other breaks.
-6. Ends a pass before a meridian flip and starts another once guiding has
-   settled after it.
+6. Runs one LEARN for the whole session. It holds learning from 2 minutes
+   before a meridian flip Ekos will make, and carries on once the guiding
+   has settled after the flip.
 7. Reports its progress in the Ekos log.
 
 When Stop is clicked, or the Scheduler shuts down, PEC-a-Boo saves any curve

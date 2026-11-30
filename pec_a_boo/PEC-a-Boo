@@ -64,6 +64,10 @@ if [ -n "$KSTARS_VERSION" ] && ! version_at_least "$KSTARS_VERSION" "$MIN_VERSIO
     say "KStars $KSTARS_VERSION is older than the $MIN_VERSION this extension needs"
     exit 1
 fi
+# Ekos matches this text anywhere in a line and then starts the extension
+# detached, so this message reaches KStars's own output, not the Ekos log;
+# the README tells users what they see instead. It still stops a detached
+# PEC-a-Boo that Stop could never reach.
 if grep -q 'runDetached=true' "$CONF"; then
     say "Remove runDetached=true from $CONF: PEC-a-Boo needs Ekos's Stop button and log"
     exit 1
