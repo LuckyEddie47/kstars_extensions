@@ -1,12 +1,22 @@
 #!/bin/sh
 # KStars extension launcher for PEC-a-Boo.
 #
-# Ekos runs this with the KStars version as its first argument. It checks
-# this extension's configuration file, finds PEC-a-Boo and replaces itself
-# with it (exec), so Ekos's Stop button and the Ekos log reach PEC-a-Boo
-# directly. Everything else - reading Ekos over DBus, connecting to the
-# mount and the guider, and running LEARN - is done by PEC-a-Boo's Ekos
-# mode (--ekos).
+# Ekos runs this from its extensions folder. It checks this extension's
+# configuration file, finds PEC-a-Boo and replaces itself with it (exec),
+# so Ekos's Stop button and the Ekos log reach PEC-a-Boo directly. exec
+# also starts PEC-a-Boo well inside the 1 s Ekos allows an extension to
+# start. Everything else - reading Ekos over DBus, connecting to the mount
+# and the guider, and running LEARN - is done by PEC-a-Boo's Ekos mode
+# (--ekos).
+#
+# The KStars handbook says Ekos passes its version as the first argument,
+# but KStars 3.7 and 3.8 start extensions with no arguments
+# (extensions::run in kstars/ekos/extensions.cpp); Ekos checks
+# minimum_kstars_version itself before listing the extension. So a
+# version is used only if one is given.
+#
+# Don't set runDetached=true in the .conf: it would cut PEC-a-Boo off from
+# the Stop button and the Ekos log.
 
 # The configuration file's minimum_kstars_version must not be lower than
 # this, the lowest KStars version this launcher was written for.
@@ -50,12 +60,12 @@ if ! version_at_least "$MIN_VERSION" "$LAUNCHER_MIN_KSTARS_VERSION"; then
     exit 1
 fi
 
-if [ -z "$KSTARS_VERSION" ]; then
-    say "Start this extension from the Ekos extension button"
+if [ -n "$KSTARS_VERSION" ] && ! version_at_least "$KSTARS_VERSION" "$MIN_VERSION"; then
+    say "KStars $KSTARS_VERSION is older than the $MIN_VERSION this extension needs"
     exit 1
 fi
-if ! version_at_least "$KSTARS_VERSION" "$MIN_VERSION"; then
-    say "KStars $KSTARS_VERSION is older than the $MIN_VERSION this extension needs"
+if grep -q 'runDetached=true' "$CONF"; then
+    say "Remove runDetached=true from $CONF: PEC-a-Boo needs Ekos's Stop button and log"
     exit 1
 fi
 
@@ -83,5 +93,11 @@ fi
 EXTRA_ARGS=$(conf_value pec_a_boo_args)
 
 say "Starting $PROGRAM"
+# PEC-a-Boo exits with code 2, and its usage in the Ekos log, if it doesn't
+# know an option: usually a PEC-a-Boo too old for Ekos mode.
+if [ -n "$KSTARS_VERSION" ]; then
+    # shellcheck disable=SC2086 # EXTRA_ARGS is split on purpose
+    exec "$PROGRAM" --ekos --kstars-version "$KSTARS_VERSION" $EXTRA_ARGS
+fi
 # shellcheck disable=SC2086 # EXTRA_ARGS is split on purpose
-exec "$PROGRAM" --ekos --kstars-version "$KSTARS_VERSION" $EXTRA_ARGS
+exec "$PROGRAM" --ekos $EXTRA_ARGS
